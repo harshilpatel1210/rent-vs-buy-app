@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Results — Rent vs Buy</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script src="https://cdn.plot.ly/plotly-latest.min.js"></script>
+</head>
+<body>
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="hero-content">
+      <h1>📊 Analysis Results</h1>
+      <p>{{ location }} &nbsp;|&nbsp; {{ years }}-Year Horizon</p>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <!-- ── TOP WINNER BANNER ── -->
+    <div class="winner-banner {% if sim.wealth_winner == 'Buying' %}winner-buy{% else %}winner-rent{% endif %}">
+      <div class="winner-left">
+        <div class="winner-icon">{{ '🏠' if sim.wealth_winner == 'Buying' else '🏘️' }}</div>
+        <div>
+          <div class="winner-title">{{ sim.wealth_winner }} Wins!</div>
+          <div class="winner-sub">After {{ years }} years in {{ location }}</div>
+        </div>
+      </div>
+      <div class="winner-right">
+        {% set diff = (sim.final_buy_wealth - sim.final_rent_portfolio) | abs %}
+        <div class="winner-amount">{{ sym }}{{ "{:,.0f}".format(diff) }}</div>
+        <div class="winner-sub">wealth difference</div>
+      </div>
+    </div>
+
+    <!-- ── KEY METRICS ── -->
+    <div class="metrics-grid">
+      <div class="metric-card blue">
+        <div class="metric-icon">🏠</div>
+        <div class="metric-label">Home Price</div>
+        <div class="metric-value">{{ sym }}{{ "{:,.0f}".format(home_price) }}</div>
+      </div>
+      <div class="metric-card orange">
+        <div class="metric-icon">💳</div>
+        <div class="metric-label">Monthly Mortgage</div>
+        <div class="metric-value">{{ sym }}{{ "{:,.0f}".format(sim.monthly_mortgage) }}</div>
+      </div>
+      <div class="metric-card green">
+        <div class="metric-icon">🏘️</div>
+        <div class="metric-label">Monthly Rent</div>
+        <div class="metric-value">{{ sym }}{{ "{:,.0f}".format(monthly_rent) }}</div>
+      </div>
+      <div class="metric-card purple">
+        <div class="metric-icon">💰</div>
+        <div class="metric-label">Down Payment</div>
+        <div class="metric-value">{{ sym }}{{ "{:,.0f}".format(sim.down_payment) }}</div>
+      </div>
+      <div class="metric-card teal">
+        <div class="metric-icon">📈</div>
+        <div class="metric-label">Home Appreciation</div>
+        <div class="metric-value">{{ "%.1f"|format(appreciation * 100) }}%/yr</div>
+      </div>
+      <div class="metric-card red">
+        <div class="metric-icon">🏛️</div>
+        <div class="metric-label">Property Tax</div>
+        <div class="metric-value">{{ "%.2f"|format(tax_rate * 100) }}%/yr</div>
+      </div>
+    </div>
+
+    <!-- ── MONTHLY BREAKDOWN ── -->
+    <div class="card">
+      <div class="card-header">
+        <h2>💰 Monthly Cost Breakdown</h2>
+        <span class="badge">{{ loan_term }}-yr @ {{ "%.2f"|format(mortgage_rate*100) }}%</span>
+      </div>
+      <div class="breakdown-grid">
+        <div class="breakdown-row">
+          <span class="breakdown-label">🏦 Mortgage (P&I)</span>
+          <span class="breakdown-value">{{ sym }}{{ "{:,.0f}".format(sim.monthly_mortgage) }}/mo</span>
+        </div>
+        <div class="breakdown-row">
+          <span class="breakdown-label">🏛️ Property Tax</span>
+          <span class="breakdown-value">{{ sym }}{{ "{:,.0f}".format(sim.monthly_tax) }}/mo</span>
+        </div>
+        <div class="breakdown-row">
+          <span class="breakdown-label">🔧 Maintenance</span>
+          <span class="breakdown-value">{{ sym }}{{ "{:,.0f}".format(sim.monthly_maintenance) }}/mo</span>
+        </div>
+        <div class="breakdown-row">
+          <span class="breakdown-label">🛡️ Insurance</span>
+          <span class="breakdown-value">{{ sym }}{{ "{:,.0f}".format(sim.monthly_insurance) }}/mo</span>
+        </div>
+        <div class="breakdown-row total-row">
+          <span class="breakdown-label">🏠 Total Buy/month</span>
+          <span class="breakdown-value highlight-blue">{{ sym }}{{ "{:,.0f}".format(sim.total_monthly_buy) }}/mo</span>
+        </div>
+        <div class="breakdown-row total-row">
+          <span class="breakdown-label">🏘️ Total Rent/month</span>
+          <span class="breakdown-value highlight-orange">{{ sym }}{{ "{:,.0f}".format(monthly_rent) }}/mo</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── CHARTS ── -->
+    <div class="card">
+      <div class="card-header">
+        <h2>📈 Interactive Charts</h2>
+      </div>
+      <div id="charts"></div>
+    </div>
+
+    <!-- ── FINAL OUTCOME ── -->
+    <div class="card">
+      <div class="card-header">
+        <h2>🏆 {{ years }}-Year Final Outcome</h2>
+      </div>
+      <div class="outcome-grid">
+        <div class="outcome-col">
+          <h3>🏠 If You BUY</h3>
+          <div class="outcome-item">
+            <span>Home Value</span>
+            <span>{{ sym }}{{ "{:,.0f}".format(sim.final_home_value) }}</span>
+          </div>
+          <div class="outcome-item">
+            <span>Total Wealth</span>
+            <span class="highlight-blue">{{ sym }}{{ "{:,.0f}".format(sim.final_buy_wealth) }}</span>
+          </div>
+          <div class="outcome-item">
+            <span>Total Paid Out</span>
+            <span>{{ sym }}{{ "{:,.0f}".format(sim.final_cum_buy) }}</span>
+          </div>
+          <div class="outcome-item">
+            <span>True Money Lost</span>
+            <span class="highlight-green">{{ sym }}{{ "{:,.0f}".format(sim.final_net_buy_loss) }}</span>
+          </div>
+        </div>
+        <div class="outcome-divider">VS</div>
+        <div class="outcome-col">
+          <h3>🏘️ If You RENT</h3>
+          <div class="outcome-item">
+            <span>Portfolio Value</span>
+            <span class="highlight-orange">{{ sym }}{{ "{:,.0f}".format(sim.final_rent_portfolio) }}</span>
+          </div>
+          <div class="outcome-item">
+            <span>Total Rent Paid</span>
+            <span>{{ sym }}{{ "{:,.0f}".format(sim.final_cum_rent) }}</span>
+          </div>
+          <div class="outcome-item">
+            <span>True Money Lost</span>
+            <span class="highlight-red">{{ sym }}{{ "{:,.0f}".format(sim.final_cum_rent) }}</span>
+          </div>
+          <div class="outcome-item">
+            <span>Asset at End</span>
+            <span>{{ sym }}0</span>
+          </div>
+        </div>
+      </div>
+
+      {% if sim.breakeven_yr %}
+      <div class="breakeven-banner">
+        ⚖️ Buying becomes better than renting at <strong>Year {{ sim.breakeven_yr }}</strong>
+      </div>
+      {% else %}
+      <div class="breakeven-banner breakeven-never">
+        ⚖️ Renting stays ahead for the full {{ years }}-year period
+      </div>
+      {% endif %}
+    </div>
+
+    <!-- ── YEAR BY YEAR TABLE ── -->
+    <div class="card">
+      <div class="card-header">
+        <h2>📅 Year-by-Year Breakdown</h2>
+      </div>
+      <div class="table-wrapper">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Year</th>
+              <th>Home Value</th>
+              <th>Equity</th>
+              <th>Buy Wealth</th>
+              <th>Rent Portfolio</th>
+              <th>Mo. Rent</th>
+              <th>Cum. Buy Paid</th>
+              <th>Cum. Rent Paid</th>
+              <th>Winner</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in sim.rows %}
+            <tr class="{{ 'row-buy' if r.winner == 'Buy' else 'row-rent' }}">
+              <td><strong>{{ r.year }}</strong></td>
+              <td>{{ sym }}{{ "{:,.0f}".format(r.home_value) }}</td>
+              <td>{{ sym }}{{ "{:,.0f}".format(r.equity) }}</td>
+              <td class="highlight-blue">{{ sym }}{{ "{:,.0f}".format(r.total_buy_wealth) }}</td>
+              <td class="highlight-orange">{{ sym }}{{ "{:,.0f}".format(r.rent_portfolio) }}</td>
+              <td>{{ sym }}{{ "{:,.0f}".format(r.monthly_rent) }}</td>
+              <td>{{ sym }}{{ "{:,.0f}".format(r.cum_buy_paid) }}</td>
+              <td>{{ sym }}{{ "{:,.0f}".format(r.cum_rent_paid) }}</td>
+              <td>
+                <span class="badge-winner {{ 'badge-buy' if r.winner == 'Buy' else 'badge-rent' }}">
+                  {{ '🏠 Buy' if r.winner == 'Buy' else '🏘️ Rent' }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- BACK BUTTON -->
+    <div style="text-align:center; margin: 2rem 0;">
+      <a href="/" class="btn-back">← Run Another Analysis</a>
+    </div>
+
+  </div>
+
+  <footer>
+    <p>Data: Zillow ZHVI • US Census ACS • NHB RESIDEX • MagicBricks 2025–2026</p>
+  </footer>
+
+  <script>
+    const chartData = {{ chart_json | safe }};
+    Plotly.newPlot("charts", chartData.data, chartData.layout, {responsive: true});
+  </script>
+
+</body>
+</html>

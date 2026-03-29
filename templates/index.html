@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>🏠 Rent vs Buy Calculator</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+  <script>
+    const INDIA_STATES_DATA = {{ india_states_data | tojson }};
+    const INDIA_CITY_DATA   = {{ india_city_data   | tojson }};
+  </script>
+</head>
+<body>
+
+  <!-- HERO -->
+  <div class="hero">
+    <div class="hero-content">
+      <h1>🏠 Rent vs Buy Calculator</h1>
+      <p>Real market data • USA & India • Interactive charts</p>
+    </div>
+  </div>
+
+  <div class="container">
+    <form action="/calculate" method="POST" id="mainForm">
+
+      <!-- ── STEP 1: COUNTRY ── -->
+      <div class="card">
+        <div class="card-header">
+          <span class="step-badge">1</span>
+          <h2>Select Country</h2>
+        </div>
+        <div class="country-grid">
+          <label class="country-card active" id="lbl-us">
+            <input type="radio" name="country" value="US" checked onchange="switchCountry('US')">
+            <div class="country-icon">🇺🇸</div>
+            <div class="country-name">United States</div>
+            <div class="country-sub">Zillow + Census data</div>
+          </label>
+          <label class="country-card" id="lbl-india">
+            <input type="radio" name="country" value="India" onchange="switchCountry('India')">
+            <div class="country-icon">🇮🇳</div>
+            <div class="country-name">India</div>
+            <div class="country-sub">NHB RESIDEX + MagicBricks</div>
+          </label>
+        </div>
+      </div>
+
+      <!-- ── STEP 2: LOCATION ── -->
+      <div class="card">
+        <div class="card-header">
+          <span class="step-badge">2</span>
+          <h2>Select Location</h2>
+        </div>
+
+        <!-- USA -->
+        <div id="us-section">
+          <div class="form-row">
+            <div class="form-group">
+              <label>State</label>
+              <select name="us_state" id="us_state" onchange="loadCounties()" class="select-input">
+                <option value="">— Select State —</option>
+                {% for s in us_states %}
+                <option value="{{ s.abbr }}">{{ s.name }} ({{ s.abbr }})</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>County</label>
+              <select name="county_name" id="county_select" class="select-input" disabled onchange="updateCountyFips()">
+                <option value="">— Select State First —</option>
+              </select>
+              <input type="hidden" name="county_fips" id="county_fips_input">
+            </div>
+            <div class="form-group">
+              <label>Bedrooms</label>
+              <select name="bedrooms" class="select-input">
+                <option value="0">Studio</option>
+                <option value="1">1 BR</option>
+                <option value="2" selected>2 BR</option>
+                <option value="3">3 BR</option>
+                <option value="4">4 BR</option>
+              </select>
+            </div>
+          </div>
+          <div class="info-banner" id="us-data-note">
+            📡 Home price, rent & tax will be auto-fetched from Zillow + Census once you submit
+          </div>
+        </div>
+
+        <!-- INDIA -->
+        <div id="india-section" style="display:none">
+          <div class="form-row">
+            <div class="form-group">
+              <label>State</label>
+              <select name="india_state" id="india_state" onchange="loadIndiaCities()" class="select-input">
+                <option value="">— Select State —</option>
+                {% for s in india_states %}
+                <option value="{{ s }}">{{ s }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div class="form-group">
+              <label>City</label>
+              <select name="india_city" id="india_city" class="select-input" disabled onchange="fillIndiaData()">
+                <option value="">— Select State First —</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- India preview card -->
+          <div id="india-preview" class="preview-card" style="display:none">
+            <h3>📊 Market Data Preview</h3>
+            <div class="preview-grid">
+              <div class="preview-item">
+                <span class="preview-label">Median Home Price</span>
+                <span class="preview-value" id="prev-price">—</span>
+              </div>
+              <div class="preview-item">
+                <span class="preview-label">Monthly Rent (2BHK)</span>
+                <span class="preview-value" id="prev-rent">—</span>
+              </div>
+              <div class="preview-item">
+                <span class="preview-label">Appreciation/yr</span>
+                <span class="preview-value" id="prev-appr">—</span>
+              </div>
+              <div class="preview-item">
+                <span class="preview-label">Property Tax/yr</span>
+                <span class="preview-value" id="prev-tax">—</span>
+              </div>
+            </div>
+            <div class="override-row">
+              <div class="form-group">
+                <label>Override Home Price (₹) <span class="optional">optional</span></label>
+                <input type="number" name="home_price_override" id="home_price_override"
+                       class="text-input" placeholder="Leave blank to use market data">
+              </div>
+              <div class="form-group">
+                <label>Override Monthly Rent (₹) <span class="optional">optional</span></label>
+                <input type="number" name="rent_override" id="rent_override"
+                       class="text-input" placeholder="Leave blank to use market data">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── STEP 3: FINANCIAL INPUTS ── -->
+      <div class="card">
+        <div class="card-header">
+          <span class="step-badge">3</span>
+          <h2>Financial Details</h2>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Down Payment %</label>
+            <div class="input-with-unit">
+              <input type="number" name="down_pct" value="20" min="3" max="100"
+                     step="1" class="text-input" id="down_pct_input" oninput="updateSlider('down')">
+              <span class="unit">%</span>
+            </div>
+            <input type="range" min="3" max="50" value="20" class="slider" id="down_slider"
+                   oninput="updateInput('down')">
+            <div class="slider-labels"><span>3%</span><span>50%</span></div>
+          </div>
+
+          <div class="form-group">
+            <label id="rate-label">Mortgage Rate %</label>
+            <div class="input-with-unit">
+              <input type="number" name="mortgage_rate" value="6.5" min="1" max="20"
+                     step="0.1" class="text-input" id="mort_input" oninput="updateSlider('mort')">
+              <span class="unit">%</span>
+            </div>
+            <input type="range" min="1" max="20" value="6.5" step="0.1" class="slider"
+                   id="mort_slider" oninput="updateInput('mort')">
+            <div class="slider-labels"><span>1%</span><span>20%</span></div>
+          </div>
+
+          <div class="form-group">
+            <label>Loan Term</label>
+            <div class="input-with-unit">
+              <input type="number" name="loan_term" value="30" min="5" max="30"
+                     step="1" class="text-input" id="term_input" oninput="updateSlider('term')">
+              <span class="unit">yrs</span>
+            </div>
+            <input type="range" min="5" max="30" value="30" step="5" class="slider"
+                   id="term_slider" oninput="updateInput('term')">
+            <div class="slider-labels"><span>5yr</span><span>30yr</span></div>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label>Investment Return %
+              <span class="tooltip" title="Expected annual return if money invested instead (S&P500 avg ~8%, Nifty50 ~12%)">ℹ️</span>
+            </label>
+            <div class="input-with-unit">
+              <input type="number" name="inv_return" value="8" min="1" max="20"
+                     step="0.5" class="text-input" id="inv_input" oninput="updateSlider('inv')">
+              <span class="unit">%</span>
+            </div>
+            <input type="range" min="1" max="20" value="8" step="0.5" class="slider"
+                   id="inv_slider" oninput="updateInput('inv')">
+            <div class="slider-labels"><span>1%</span><span>20%</span></div>
+          </div>
+
+          <div class="form-group">
+            <label>Analysis Horizon</label>
+            <div class="input-with-unit">
+              <input type="number" name="years" value="15" min="1" max="40"
+                     step="1" class="text-input" id="yr_input" oninput="updateSlider('yr')">
+              <span class="unit">yrs</span>
+            </div>
+            <input type="range" min="1" max="40" value="15" class="slider"
+                   id="yr_slider" oninput="updateInput('yr')">
+            <div class="slider-labels"><span>1yr</span><span>40yr</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBMIT -->
+      <button type="submit" class="btn-calculate" id="submitBtn" onclick="showLoading()">
+        <span id="btn-text">🔢 Calculate Now</span>
+        <span id="btn-loading" style="display:none">⏳ Fetching data & calculating...</span>
+      </button>
+
+    </form>
+  </div>
+
+  <footer>
+    <p>Data: Zillow ZHVI • US Census ACS • NHB RESIDEX • MagicBricks 2025–2026</p>
+  </footer>
+
+  <script>
+    // ── Country Switch ──
+    function switchCountry(c) {
+      document.getElementById("us-section").style.display    = c === "US"    ? "block" : "none";
+      document.getElementById("india-section").style.display = c === "India" ? "block" : "none";
+      document.getElementById("lbl-us").classList.toggle("active",    c === "US");
+      document.getElementById("lbl-india").classList.toggle("active", c === "India");
+      if (c === "India") {
+        document.getElementById("mort_input").value  = "8.75";
+        document.getElementById("mort_slider").value = "8.75";
+        document.getElementById("inv_input").value   = "12";
+        document.getElementById("inv_slider").value  = "12";
+        document.getElementById("term_input").value  = "20";
+        document.getElementById("term_slider").value = "20";
+        document.getElementById("rate-label").textContent = "Home Loan Rate %";
+        document.getElementById("down_pct_input").value = "20";
+        document.getElementById("down_slider").value     = "20";
+      } else {
+        document.getElementById("mort_input").value  = "6.5";
+        document.getElementById("mort_slider").value = "6.5";
+        document.getElementById("inv_input").value   = "8";
+        document.getElementById("inv_slider").value  = "8";
+        document.getElementById("term_input").value  = "30";
+        document.getElementById("term_slider").value = "30";
+        document.getElementById("rate-label").textContent = "Mortgage Rate %";
+      }
+    }
+
+    // ── US Counties ──
+    async function loadCounties() {
+      const state = document.getElementById("us_state").value;
+      const sel   = document.getElementById("county_select");
+      if (!state) return;
+      sel.disabled = true;
+      sel.innerHTML = '<option>⏳ Loading counties...</option>';
+      const res  = await fetch(`/api/counties/${state}`);
+      const data = await res.json();
+      sel.innerHTML = '<option value="">— Select County —</option>';
+      data.forEach(c => {
+        const opt = document.createElement("option");
+        opt.value = c.name;
+        opt.dataset.fips = c.fips;
+        opt.textContent  = c.name;
+        sel.appendChild(opt);
+      });
+      sel.disabled = false;
+    }
+
+    function updateCountyFips() {
+      const sel  = document.getElementById("county_select");
+      const opt  = sel.options[sel.selectedIndex];
+      document.getElementById("county_fips_input").value = opt ? opt.dataset.fips : "";
+    }
+
+    // ── India Cities ──
+    function loadIndiaCities() {
+      const state  = document.getElementById("india_state").value;
+      const sel    = document.getElementById("india_city");
+      const cities = INDIA_STATES_DATA[state] || [];
+      sel.innerHTML = '<option value="">— Select City —</option>';
+      cities.forEach(city => {
+        const opt = document.createElement("option");
+        opt.value = city;
+        opt.textContent = city;
+        sel.appendChild(opt);
+      });
+      sel.disabled = false;
+      document.getElementById("india-preview").style.display = "none";
+    }
+
+    function fillIndiaData() {
+      const city = document.getElementById("india_city").value;
+      const d    = INDIA_CITY_DATA[city];
+      if (!d) return;
+      document.getElementById("india-preview").style.display = "block";
+      document.getElementById("prev-price").textContent = "₹" + (d.price/100000).toFixed(0) + "L";
+      document.getElementById("prev-rent").textContent  = "₹" + d.rent.toLocaleString() + "/mo";
+      document.getElementById("prev-appr").textContent  = (d.appr * 100).toFixed(1) + "%";
+      document.getElementById("prev-tax").textContent   = (d.tax  * 100).toFixed(2) + "%";
+    }
+
+    // ── Sliders ──
+    const sliderMap = {
+      down: { input: "down_pct_input", slider: "down_slider" },
+      mort: { input: "mort_input",     slider: "mort_slider" },
+      term: { input: "term_input",     slider: "term_slider" },
+      inv:  { input: "inv_input",      slider: "inv_slider"  },
+      yr:   { input: "yr_input",       slider: "yr_slider"   },
+    };
+    function updateInput(key) {
+      const m = sliderMap[key];
+      document.getElementById(m.input).value = document.getElementById(m.slider).value;
+    }
+    function updateSlider(key) {
+      const m = sliderMap[key];
+      document.getElementById(m.slider).value = document.getElementById(m.input).value;
+    }
+
+    // ── Loading State ──
+    function showLoading() {
+      setTimeout(() => {
+        document.getElementById("btn-text").style.display    = "none";
+        document.getElementById("btn-loading").style.display = "inline";
+        document.getElementById("submitBtn").disabled = true;
+      }, 100);
+    }
+  </script>
+</body>
+</html>

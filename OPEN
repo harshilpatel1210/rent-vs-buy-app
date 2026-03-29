@@ -1,0 +1,11 @@
+cd ~/Desktop/rent_vs_buy_app
+
+source venv/bin/activate
+
+python app.py
+
+* Running on http://127.0.0.1:5000
+* Debug mode: on
+
+Open Chrome or Safari
+Go to: http://localhost:5000
